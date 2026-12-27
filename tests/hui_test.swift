@@ -1,0 +1,48 @@
+import Foundation
+import CoreMIDI
+
+var client = MIDIClientRef()
+var port = MIDIPortRef()
+
+MIDIClientCreate("CueLampTest" as CFString, nil, nil, &client)
+MIDIOutputPortCreate(client, "Output" as CFString, &port)
+
+var destination = MIDIEndpointRef(0)
+
+for i in 0..<MIDIGetNumberOfDestinations() {
+    let endpoint = MIDIGetDestination(i)
+    var name: Unmanaged<CFString>?
+
+    MIDIObjectGetStringProperty(
+        endpoint, kMIDIPropertyName, &name
+    )
+
+    let deviceName = name?.takeRetainedValue() as String? ?? ""
+    print("MIDI device: \(deviceName)")
+
+    if deviceName.localizedCaseInsensitiveContains("Pro Micro") {
+        destination = endpoint
+    }
+}
+
+guard destination != 0 else {
+    print("Pro Micro not found")
+    exit(1)
+}
+
+func send(_ bytes: [UInt8]) {
+    var list = MIDIPacketList()
+    let packet = MIDIPacketListInit(&list)
+
+    _ = MIDIPacketListAdd(
+        &list, MemoryLayout<MIDIPacketList>.size,
+        packet, 0, bytes.count, bytes
+    )
+
+    let status = MIDISend(port, destination, &list)
+    print("Send: \(bytes), status: \(status)")
+}
+
+send([0x90, 0x00, 0x00])
+Thread.sleep(forTimeInterval: 1)
+send([0x80, 0x3C, 0x00])
